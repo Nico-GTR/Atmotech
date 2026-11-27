@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atmotech · indoor air quality</title>
+<meta name="description" content="Live readings from the Atmotech station: air quality, temperature, humidity, noise, presence, outdoor weather.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%232a78d6'/%3E%3Cpath d='M8 18c3-6 5 4 8-2s5 4 8-2' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f3f0;
+    --surface-1: #fcfcfb;
+    --surface-2: #f0efec;
+    --border: #e2e1dc;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #7a7974;
+    --grid: #ecebe7;
+    --axis: #b9b8b2;
+    --series-1: #2a78d6;
+    --series-2: #eb6834;
+    --band: rgba(42, 120, 214, 0.10);
+    --good: #0ca30c;
+    --warning: #fab219;
+    --critical: #d03b3b;
+    --neutral: #9a9993;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #111110;
+      --surface-1: #1a1a19;
+      --surface-2: #232321;
+      --border: #2e2e2b;
+      --text-primary: #f0efec;
+      --text-secondary: #c3c2b7;
+      --text-muted: #8e8d86;
+      --grid: #2a2a27;
+      --axis: #4a4a46;
+      --series-1: #3987e5;
+      --series-2: #d95926;
+      --band: rgba(57, 135, 229, 0.16);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--page); color: var(--text-primary);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; }
+  header.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .sub { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; }
+  .right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    background: var(--surface-1); border: 1px solid var(--border); font-size: 13px; color: var(--text-secondary); white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--neutral); flex: none; }
+  .dot.good { background: var(--good); } .dot.warn { background: var(--warning); } .dot.crit { background: var(--critical); }
+  select {
+    font: inherit; font-size: 13px; color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px;
+  }
+  .banner { border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--border); background: var(--surface-1); display: flex; gap: 10px; align-items: flex-start; }
+  .banner .ico { font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; font-size: 13px; }
+  .banner.warn .ico { background: var(--warning); color: #0b0b0b; }
+  .banner.crit .ico { background: var(--critical); }
+  .banner.info .ico { background: var(--series-1); }
+  .banner b { display: block; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 14px 14px 12px; min-height: 124px; }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 0 0 6px; }
+  .big { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 16px; font-weight: 500; color: var(--text-secondary); margin-left: 2px; }
+  .note { font-size: 13px; color: var(--text-secondary); margin-top: 6px; display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; }
+  .note + .note { margin-top: 2px; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+  .tag i { font-style: normal; width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; color: #fff; background: var(--neutral); }
+  .tag.good i { background: var(--good); } .tag.warn i { background: var(--warning); color: #0b0b0b; } .tag.crit i { background: var(--critical); }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 4px 0 12px; flex-wrap: wrap; }
+  .toolbar h3, h3.section { margin: 0; font-size: 16px; }
+  h3.section { margin: 22px 0 10px; }
+  .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+  .seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--text-secondary); padding: 5px 12px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface-1); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+  .chart { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 14px 12px 8px; }
+  .chart.wide { grid-column: 1 / -1; }
+  .chart h4 { margin: 0 4px 2px; font-size: 14px; }
+  .chart p { margin: 0 4px 8px; font-size: 12px; color: var(--text-muted); }
+  .canvas { position: relative; height: 190px; }
+  .chart.wide .canvas { height: 220px; }
+  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+  .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+  .panel h4 { margin: 0 0 8px; font-size: 14px; }
+  .panel p { margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); }
+  .panel .tablewrap { max-height: 260px; }
+  details { margin-top: 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .tablewrap { max-height: 360px; overflow: auto; margin-top: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  td.l, th.l { text-align: left; white-space: normal; min-width: 9em; }
+  th { position: sticky; top: 0; background: var(--surface-1); color: var(--text-secondary); font-weight: 600; }
+  .muted { color: var(--text-muted); }
+  footer { margin-top: 18px; font-size: 12px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  footer a { color: inherit; }
+  code { font-size: 12px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1 id="name">Atmotech</h1>
+      <p class="sub">Indoor air quality, live</p>
+    </div>
+    <div class="right">
+      <select id="stationSel" aria-label="Station" hidden></select>
+      <span class="pill" id="status"><span class="dot"></span><span>Loading…</span></span>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="cards" aria-label="Current values">
+    <div class="card"><h2>Air quality</h2><div class="big" id="vAir">–</div><div class="note" id="nAir"></div><div class="note" id="nAir2"></div></div>
+    <div class="card"><h2>Temperature</h2><div class="big" id="vTemp">–</div><div class="note" id="nTemp"></div><div class="note" id="nTemp2"></div></div>
+    <div class="card"><h2>Humidity</h2><div class="big" id="vHum">–</div><div class="note" id="nHum"></div><div class="note" id="nHum2"></div></div>
+    <div class="card"><h2>Noise</h2><div class="big" id="vSon">–</div><div class="note" id="nSon"></div><div class="note" id="nSon2"></div></div>
+    <div class="card"><h2>Presence</h2><div class="big" id="vPres">–</div><div class="note" id="nPres"></div><div class="note" id="nPres2"></div></div>
+    <div class="card"><h2>Pressure</h2><div class="big" id="vPress">–</div><div class="note" id="nPress"></div><div class="note" id="nPress2"></div></div>
+    <div class="card"><h2>Outside</h2><div class="big" id="vOut">–</div><div class="note" id="nOut"></div><div class="note" id="nOut2"></div></div>
+    <div class="card"><h2>Station</h2><div class="big" id="vSta">–</div><div class="note" id="nSta"></div><div class="note" id="nSta2"></div></div>
+  </section>
+
+  <div class="toolbar">
+    <h3>History</h3>
+    <div class="seg" role="group" aria-label="Time range">
+      <button data-r="6h">6 h</button><button data-r="24h">24 h</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button>
+    </div>
+  </div>
+
+  <section class="charts">
+    <div class="chart wide"><h4>Air quality index</h4><p>100 = best hour of the last 3 days · above 130: fair · above 180: ventilate · blue bands: window opening detected</p><div class="canvas"><canvas id="cAir" role="img" aria-label="Air quality index chart"></canvas></div></div>
+    <div class="chart"><h4>Temperature</h4><p>°C · indoor corrected for enclosure self-heating, outdoor from Open-Meteo</p><div class="canvas"><canvas id="cTemp" role="img" aria-label="Indoor and outdoor temperature"></canvas></div></div>
+    <div class="chart"><h4>Relative humidity</h4><p>% · comfortable between 30 and 70 %</p><div class="canvas"><canvas id="cHum" role="img" aria-label="Indoor and outdoor humidity"></canvas></div></div>
+    <div class="chart"><h4>Noise</h4><p>Relative microphone level (no unit) and room noise floor</p><div class="canvas"><canvas id="cSon" role="img" aria-label="Sound level and noise floor"></canvas></div></div>
+    <div class="chart"><h4>Room occupancy</h4><p>% of time with motion detected</p><div class="canvas"><canvas id="cOcc" role="img" aria-label="Room occupancy"></canvas></div></div>
+    <div class="chart wide"><h4>Sea-level pressure</h4><p>hPa · station vs. official value (Open-Meteo)</p><div class="canvas"><canvas id="cPress" role="img" aria-label="Station pressure and official pressure"></canvas></div></div>
+  </section>
+
+  <h3 class="section">Events and station health</h3>
+  <section class="panels">
+    <div class="panel"><h4>Window openings (last 7 days)</h4><p>Detected when the temperature drops by at least 0.4 °C within 10 minutes.</p><div class="tablewrap"><table id="tblWin"></table></div></div>
+    <div class="panel"><h4>Reboots (last 7 days)</h4><p id="rebootSummary"></p><div class="tablewrap"><table id="tblReb"></table></div></div>
+    <div class="panel"><h4>Station settings</h4><p>Editable in Supabase: <i>Table Editor → station_config</i>. The station reads them every hour; an empty cell = the station's own setting.</p><div class="tablewrap"><table id="tblCfg"></table></div></div>
+  </section>
+
+  <details id="tableBox">
+    <summary>Data table</summary>
+    <div class="tablewrap"><table id="tbl"></table></div>
+  </details>
+
+  <footer id="foot"></footer>
+</div>
+
+<script src="config.js"></script>
+<script src="chart.umd.min.js"></script>
+<script>
+"use strict";
+const CFG = window.ATMOTECH || {};
+const BASE = (CFG.url || "").trim().replace(/\/+$/, "");
+const KEY = (CFG.key || "").trim();
+const DEMO = !BASE || !KEY;
+const RANGES = { "6h": { h: 6, b: 2 }, "24h": { h: 24, b: 5 }, "7d": { h: 168, b: 30 }, "30d": { h: 720, b: 120 } };
+const SEUIL_MOYEN = 130, SEUIL_AERER = 180;
+const SON_ACT = 25, SON_FORT = 200;          // above the room noise floor
+const ECO2_EXP = CFG.eco2Exponent || 2.0;    // estimated CO2 = 420 ppm x (index/100)^exponent
+
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+let range = RANGES[store.get("atmo-range")] ? store.get("atmo-range") : "24h";
+let station = CFG.station || store.get("atmo-station", "");
+let latest = null, series = [], windows = [], reboots = [], stCfg = null, lastError = null;
+let outside = null, outsideAQ = null, outsideKey = "";
+const $ = (id) => document.getElementById(id);
+const nf1 = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nf0 = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const fmt1 = (v) => v == null || isNaN(v) ? "–" : nf1.format(v);
+const fmt0 = (v) => v == null || isNaN(v) ? "–" : nf0.format(v);
+const esc = (s) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+
+// ------------------------------------------------------------------ Physics
+const satVap = (t) => 6.112 * Math.exp(17.62 * t / (243.12 + t));             // hPa
+const dewPoint = (t, rh) => { const g = Math.log(rh / 100) + 17.62 * t / (243.12 + t); return 243.12 * g / (17.62 - g); };
+const absHum = (t, rh) => 216.7 * (rh / 100 * satVap(t)) / (273.15 + t);       // g/m³
+const eco2 = (idx) => idx == null ? null : Math.round(420 * Math.pow(Math.max(idx, 50) / 100, ECO2_EXP) / 10) * 10;
+
+// Rows sent by firmware < 1.2 (no temp_raw): same correction as the SQL series() function
+function corrected(row) {
+  if (!row) return row;
+  const r = Object.assign({}, row);
+  if (r.temp_raw == null && r.temp != null) {
+    r.temp = row.temp - 2.0;
+    if (row.hum != null) r.hum = Math.min(100, row.hum * satVap(row.temp) / satVap(r.temp));
+    const alt = stCfg && stCfg.altitude != null ? stCfg.altitude : 0;
+    if (row.press != null) r.press_sl = row.press / Math.pow(1 - alt / 44330, 5.255);
+    if (row.air_v > 0.02) r.air_idx = row.air_v / 0.2 * 100;
+  }
+  return r;
+}
+
+// ------------------------------------------------------------------ API
+async function api(path, body) {
+  const headers = { apikey: KEY, "Content-Type": "application/json" };
+  if (KEY.startsWith("eyJ")) headers.Authorization = "Bearer " + KEY;
+  const r = await fetch(BASE + path, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers });
+  if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0, 160));
+  return r.json();
+}
+async function apiSoft(path, body, fallback) {  // functions added in 1.2: the site still works without them
+  try { return await api(path, body); } catch (e) { console.warn(path, e.message); return fallback; }
+}
+
+// Outdoor weather: Open-Meteo (free, no API key), cached for 15 min.
+// Position = lat/lon from station_config, else from config.js. Without a position the
+// "Outside" card simply stays empty (nothing is sent to Open-Meteo).
+async function loadOutside(hours) {
+  if (DEMO) return demoOutside(hours);
+  const lat = stCfg && stCfg.lat != null ? stCfg.lat : CFG.lat;
+  const lon = stCfg && stCfg.lon != null ? stCfg.lon : CFG.lon;
+  if (lat == null || lon == null) { outside = null; outsideAQ = null; return; }
+  const pos = { lat, lon };
+  const past = Math.min(92, Math.ceil(hours / 24) + 1);
+  const key = `${pos.lat},${pos.lon},${past}`;
+  if (outside && outsideKey === key && Date.now() - outside._at < 15 * 60000) return;
+  try {
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${pos.lat}&longitude=${pos.lon}` +
+      `&current=temperature_2m,relative_humidity_2m,pressure_msl,wind_speed_10m&hourly=temperature_2m,relative_humidity_2m,pressure_msl` +
+      `&past_days=${past}&forecast_days=1&timeformat=unixtime&timezone=GMT`;
+    const r = await fetch(u);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    outside = await r.json(); outside._at = Date.now(); outsideKey = key;
+  } catch (e) { console.warn("Open-Meteo", e.message); }
+  try {
+    const u = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${pos.lat}&longitude=${pos.lon}` +
+      `&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone&timeformat=unixtime&timezone=GMT`;
+    const r = await fetch(u);
+    if (r.ok) outsideAQ = await r.json();
+  } catch (e) { console.warn("Open-Meteo air quality", e.message); }
+}
+function outsideAt(field, tMs) {  // closest hourly value
+  if (!outside || !outside.hourly) return null;
+  const T = outside.hourly.time, V = outside.hourly[field];
+  let best = null, bd = Infinity;
+  for (let i = 0; i < T.length; i++) { const d = Math.abs(T[i] * 1000 - tMs); if (d < bd && V[i] != null) { bd = d; best = V[i]; } }
+  return bd <= 90 * 60000 ? best : null;
+}
+
+// ------------------------------------------------------------------ Demo mode
+// Synthetic outdoor weather (no network call, no location)
+function demoOutside(hours) {
+  const now = Date.now(), h0 = Math.floor(now / 3600e3) * 3600e3;
+  const time = [], T = [], RH = [], P = [];
+  for (let t = h0 - (hours + 24) * 3600e3; t <= h0 + 3600e3; t += 3600e3) {
+    const hr = new Date(t).getHours(), daily = Math.sin((hr - 9) / 24 * 2 * Math.PI);
+    time.push(t / 1000);
+    T.push(Math.round((7 + 4 * daily + 1.5 * Math.sin(t / 9e7)) * 10) / 10);
+    RH.push(Math.round(80 - 12 * daily));
+    P.push(Math.round((1012.4 + 6 * Math.sin(t / 2.6e8)) * 10) / 10);
+  }
+  const i = T.length - 2;
+  outside = { _at: now, current: { temperature_2m: T[i], relative_humidity_2m: RH[i], pressure_msl: P[i], wind_speed_10m: 12 },
+              hourly: { time, temperature_2m: T, relative_humidity_2m: RH, pressure_msl: P } };
+  outsideAQ = { current: { european_aqi: 28, pm2_5: 7, pm10: 12, nitrogen_dioxide: 14, ozone: 48 } };
+}
+
+// Synthetic indoor series (same shape as the series() SQL function):
+// air builds up overnight with the door closed, the window is opened at 6:40 for 15 min.
+function demoData(hours, bucketMin) {
+  const now = Date.now(), step = bucketMin * 60000, out = [];
+  const start = Math.floor((now - hours * 3600000) / step) * step + step;
+  for (let t = start; t <= now; t += step) {
+    const d = new Date(t), hr = d.getHours() + d.getMinutes() / 60;
+    const seed = Math.sin(t / 7.3e6) * 0.5 + Math.sin(t / 1.9e6) * 0.3;
+    const day = hr > 6.67 && hr < 22, night = !day;
+    const sinceAiring = hr >= 6.67 ? hr - 6.67 : hr + 24 - 6.67;   // hours since the 6:40 airing
+    const airing = sinceAiring < 0.25;
+    const dip = airing ? 1.6 * sinceAiring / 0.25 : 1.6 * Math.exp(-(sinceAiring - 0.25) / 0.5);
+    const sinceBed = hr >= 22 ? hr - 22 : hr + 2;
+    let air = night ? 125 + 85 * Math.pow(Math.min(sinceBed / 8.67, 1), 1.3) : 112 + 18 * Math.abs(seed);
+    if (airing) air = 210 - 110 * sinceAiring / 0.25;
+    else if (day && sinceAiring < 1.5) air = 100 + (air - 100) * (sinceAiring - 0.25) / 1.25;
+    out.push({
+      t: new Date(t).toISOString(),
+      temp: 22.3 + 0.8 * Math.sin((hr - 9) / 24 * 2 * Math.PI) + 0.2 * seed - (sinceAiring < 4 ? dip : 0),
+      hum: 48 + 4 * Math.sin((hr - 3) / 24 * 2 * Math.PI) + 2 * seed - (airing ? 6 : 0),
+      press_sl: 1012 + 6 * Math.sin(t / 2.6e8) + 0.3 * seed,
+      air_idx: air,
+      sound_avg: 44 + 6 * Math.abs(seed) + (day ? 10 * Math.abs(Math.sin(t / 2.3e6)) : 0), sound_max: Math.round(160 + 60 * Math.abs(seed)),
+      sound_floor: 40, sound_events: night ? Math.round(Math.abs(seed) * 1.2) : 0,
+      motions: day ? Math.round(bucketMin * 3 * Math.abs(seed)) : 0, occupancy: day ? Math.min(1, Math.abs(seed) * 1.6) : 0.03, n: bucketMin
+    });
+  }
+  return out;
+}
+function demoWindows() {
+  const res = [];
+  for (let k = 0; k < 7; k++) {
+    const d = new Date(); d.setHours(6, 40, 0, 0); d.setDate(d.getDate() - k);
+    if (d.getTime() + 15 * 60000 > Date.now()) continue;
+    res.push({ t_start: d.toISOString(), t_end: new Date(d.getTime() + 15 * 60000).toISOString(), temp_drop: 1.6, air_drop: 0.06 });
+  }
+  return res.reverse();
+}
+
+// ------------------------------------------------------------------ Loading
+async function load() {
+  const R = RANGES[range];
+  try {
+    if (DEMO) {
+      series = demoData(R.h, R.b);
+      const s = series[series.length - 1];
+      latest = { ts: new Date(Date.now() - 25000).toISOString(), station: "demo", name: "Demo", temp: s.temp, hum: s.hum, temp_raw: s.temp + 1.4,
+        press_sl: s.press_sl, air_idx: s.air_idx, sound_avg: s.sound_avg, sound_max: s.sound_max, sound_floor: 40,
+        last_motion_s: 240, rssi: -66, uptime_s: 302400, fw: "1.2.0", reset_reason: "software:update" };
+      const now = Date.now();
+      windows = demoWindows();
+      reboots = [{ boot_at: new Date(now - 302400e3).toISOString(), uptime_before: 5400, reason: "software:update", fw: "1.2.0" }];
+      stCfg = { station: "demo", temp_offset: 0, heat_gain: 1.4, heat_tau: 15, altitude: 100, night_start: 22, night_end: 6, night_screen: "off", night_led: "off", lat: null, lon: null, updated_at: new Date(Date.now() - 2 * 86400e3).toISOString() };
+    } else {
+      if (!station) {
+        const st = await api("/rest/v1/rpc/stations", {});
+        fillStations(st);
+        if (!st.length) throw new Error("empty");
+        st.sort((a, b) => Date.parse(b.last_ts) - Date.parse(a.last_ts));
+        station = st[0].station;
+      }
+      const enc = encodeURIComponent(station);
+      const [rows, ser, win, reb, cfgRows] = await Promise.all([
+        api("/rest/v1/measurements?select=*&station=eq." + enc + "&order=ts.desc&limit=1"),
+        api("/rest/v1/rpc/series", { p_station: station, p_hours: R.h, p_bucket_min: R.b }),
+        apiSoft("/rest/v1/rpc/window_events", { p_station: station, p_hours: 168 }, []),
+        apiSoft("/rest/v1/rpc/reboots", { p_station: station, p_hours: 168 }, []),
+        apiSoft("/rest/v1/station_config?select=*&station=eq." + enc, null, [])
+      ]);
+      stCfg = cfgRows[0] || null;
+      latest = corrected(rows[0] || null);
+      series = ser; windows = win; reboots = reb;
+      if (!latest && !CFG.station && store.get("atmo-station", "")) { station = ""; store.set("atmo-station", ""); }
+      if (!latest) throw new Error("empty");
+    }
+    lastError = null;
+  } catch (e) {
+    lastError = e.message === "empty" ? "empty" : e.message;
+    console.error(e);
+  }
+  await loadOutside(R.h);
+  render();
+}
+
+async function loadStations() {
+  if (DEMO || CFG.station) return;
+  try { fillStations(await api("/rest/v1/rpc/stations", {})); } catch (e) {}
+}
+
+function fillStations(list) {
+  const sel = $("stationSel");
+  if (list.length < 2) { sel.hidden = true; return; }
+  sel.innerHTML = "";
+  for (const s of list) {
+    const o = document.createElement("option");
+    o.value = s.station; o.textContent = (s.name || s.station);
+    sel.appendChild(o);
+  }
+  if (station) sel.value = station;
+  sel.hidden = false;
+}
+
+// ------------------------------------------------------------------ States
+function airState(i) {
+  if (i == null) return { k: "", label: "Warming up", icon: "…" };
+  if (i < SEUIL_MOYEN) return { k: "good", label: "Good", icon: "✓" };
+  if (i < SEUIL_AERER) return { k: "warn", label: "Fair", icon: "!" };
+  return { k: "crit", label: "Ventilate", icon: "!" };
+}
+function soundState(avg, floor) {
+  if (avg == null) return "–";
+  if (floor == null) return avg < 40 ? "Quiet" : avg < 250 ? "Activity" : "Loud";
+  const rel = avg - floor;
+  return rel < SON_ACT ? "Quiet" : rel < SON_FORT ? "Activity" : "Loud";
+}
+function aqiState(v) {  // European Air Quality Index
+  if (v == null) return null;
+  if (v <= 20) return { k: "good", label: "Very good", icon: "✓" };
+  if (v <= 40) return { k: "good", label: "Good", icon: "✓" };
+  if (v <= 60) return { k: "warn", label: "Fair", icon: "!" };
+  if (v <= 80) return { k: "warn", label: "Poor", icon: "!" };
+  return { k: "crit", label: "Very poor", icon: "!" };
+}
+const REASONS = {
+  power_on: "power on", brownout: "brownout (power supply)", panic: "crash (panic)",
+  task_wdt: "watchdog (task)", int_wdt: "watchdog (interrupt)", wdt: "watchdog",
+  software: "software restart", external: "reset button", unknown: "unknown",
+  "software:update": "update", "software:cloud6h": "safety restart (no upload for 6 h)",
+  "software:rollback": "rollback to previous version", "software:ota_local": "local update"
+};
+const reasonText = (r) => r == null ? "not recorded (before 1.2)" : (REASONS[r] || REASONS[r.split(":")[0]] || r);
+function ago(sec) {
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + " s";
+  if (sec < 3600) return Math.floor(sec / 60) + " min";
+  if (sec < 86400) { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h + " h" + (m ? " " + String(m).padStart(2, "0") : ""); }
+  const d = Math.floor(sec / 86400); return d + " day" + (d > 1 ? "s" : "");
+}
+const tag = (s) => `<span class="tag ${s.k}"><i aria-hidden="true">${s.icon}</i>${s.label}</span>`;
+
+function seriesStat(key) {
+  const v = series.map((r) => r[key]).filter((x) => x != null);
+  if (!v.length) return null;
+  return { min: Math.min(...v), max: Math.max(...v) };
+}
+function valueAgo(key, hoursAgo) {
+  const target = Date.now() - hoursAgo * 3600000;
+  let best = null, bd = Infinity;
+  for (const r of series) {
+    if (r[key] == null) continue;
+    const d = Math.abs(Date.parse(r.t) - target);
+    if (d < bd) { bd = d; best = r[key]; }
+  }
+  return bd < 3600000 ? best : null;
+}
+function since(hour) {  // buckets since a local hour (today, or yesterday if still in the future)
+  const d = new Date(); d.setHours(hour, 0, 0, 0);
+  if (d.getTime() > Date.now()) d.setDate(d.getDate() - 1);
+  return series.filter((r) => Date.parse(r.t) >= d.getTime());
+}
+
+// ------------------------------------------------------------------ Rendering
+function render() {
+  renderStatus();
+  renderBanner();
+  renderCards();
+  renderCharts();
+  renderPanels();
+  renderTable();
+  renderFooter();
+}
+
+function ageSec() { return latest ? (Date.now() - Date.parse(latest.ts)) / 1000 : Infinity; }
+
+function renderStatus() {
+  const el = $("status");
+  if (lastError && !latest) { el.innerHTML = '<span class="dot crit"></span><span>Database unreachable</span>'; return; }
+  if (!latest) { el.innerHTML = '<span class="dot"></span><span>Waiting for data</span>'; return; }
+  const a = ageSec();
+  el.innerHTML = a < 180
+    ? `<span class="dot good"></span><span>Online · last reading ${ago(a)} ago</span>`
+    : `<span class="dot"></span><span>Offline for ${ago(a)}</span>`;
+  $("name").textContent = latest.name || "Atmotech";
+  document.title = (latest.name || "Atmotech") + " · indoor air quality";
+}
+
+function banner(kind, title, text) {
+  const b = $("banner");
+  b.className = "banner " + kind;
+  b.innerHTML = `<span class="ico" aria-hidden="true">${kind === "info" ? "i" : "!"}</span><div><b>${title}</b>${text}</div>`;
+  b.hidden = false;
+}
+
+function renderBanner() {
+  $("banner").hidden = true;
+  if (DEMO) return banner("info", "Demo mode", "This data is made up. Copy <code>config.example.js</code> to <code>config.js</code> and fill in your Supabase URL and key to see your station.");
+  if (lastError === "empty") return banner("info", "No data yet", "The database is ready. Readings arrive one minute after the station gets the time from the internet.");
+  if (lastError) return banner("crit", "Cannot read the database", "Check the URL and key in config.js. Details: " + esc(lastError));
+  if (!latest || ageSec() > 180) return;
+  const s = airState(latest.air_idx);
+  const aq = outsideAQ && outsideAQ.current ? outsideAQ.current.european_aqi : null;
+  const outBad = aq != null && aq > 60;
+  if (s.k === "crit") banner(outBad ? "warn" : "crit", "Ventilate the room",
+    outBad ? "Indoor air is stale, but outdoor air is polluted right now too: ventilate briefly (2–3 minutes)."
+           : "The air is much staler than the reference air. Open a window for 5 to 10 minutes.");
+  else if (s.k === "warn") banner("warn", "Air getting stale", "Consider ventilating soon.");
+  else if (latest.hum != null && latest.hum > 70) banner("warn", "High humidity", "Above 70 %, condensation and mould become likely: ventilate.");
+  else if (latest.hum != null && latest.hum < 30) banner("warn", "Dry air", "Below 30 % humidity, the air irritates the throat and eyes.");
+}
+
+function renderCards() {
+  const L = latest || {};
+  const R = range.replace("d", " days").replace("h", " h");
+  const oc = outside && outside.current ? outside.current : null;
+
+  // Air
+  const s = airState(L.air_idx);
+  $("vAir").innerHTML = L.air_idx == null ? "–" : `${fmt0(L.air_idx)}<small>/100</small>`;
+  $("nAir").innerHTML = latest ? tag(s) : "";
+  $("nAir2").textContent = L.air_idx == null ? "" : `estimated CO₂ ≈ ${nf0.format(eco2(L.air_idx))} ppm (indicative)`;
+
+  // Temperature
+  $("vTemp").innerHTML = L.temp == null ? "–" : `${fmt1(L.temp)}<small>°C</small>`;
+  const st = seriesStat("temp");
+  $("nTemp").textContent = st ? `min ${fmt1(st.min)} · max ${fmt1(st.max)} over ${R}` : "";
+  $("nTemp2").textContent = oc ? `outside ${fmt1(oc.temperature_2m)} °C` : "";
+
+  // Humidity
+  $("vHum").innerHTML = L.hum == null ? "–" : `${fmt0(L.hum)}<small>%</small>`;
+  $("nHum").innerHTML = L.hum == null ? "" : L.hum < 30 ? tag({ k: "warn", label: "Dry", icon: "!" })
+    : L.hum > 70 ? tag({ k: "warn", label: "Too humid", icon: "!" }) : tag({ k: "good", label: "Comfortable", icon: "✓" });
+  if (L.hum != null && L.temp != null) {
+    let txt = `dew point ${fmt1(dewPoint(L.temp, L.hum))} °C`;
+    if (oc) txt += ` · outside ${fmt0(oc.relative_humidity_2m)} %`;
+    $("nHum2").textContent = txt;
+  } else $("nHum2").textContent = "";
+
+  // Sound
+  $("vSon").textContent = soundState(L.sound_avg, L.sound_floor);
+  $("nSon").textContent = L.sound_avg == null ? "" : `level ${fmt0(L.sound_avg)}` + (L.sound_floor != null ? ` · floor ${fmt0(L.sound_floor)}` : "") + ` · peak ${fmt0(L.sound_max)}`;
+  const nightRows = since(22).filter((r) => { const h = new Date(r.t).getHours(); return h >= 22 || h < 6; });
+  const ev = nightRows.reduce((a, r) => a + (r.sound_events || 0), 0);
+  $("nSon2").textContent = nightRows.length && nightRows.some((r) => r.sound_events != null) ? `${ev} loud noise${ev !== 1 ? "s" : ""} last night` : "";
+
+  // Presence
+  if (!latest) { $("vPres").textContent = "–"; $("nPres").textContent = ""; }
+  else if (L.last_motion_s == null) { $("vPres").textContent = "Nobody"; $("nPres").textContent = "no motion since boot"; }
+  else {
+    const sinceM = L.last_motion_s + ageSec();
+    if (sinceM < 90) { $("vPres").textContent = "Someone"; $("nPres").textContent = "motion just now"; }
+    else if (sinceM < 1800) { $("vPres").textContent = ago(sinceM); $("nPres").textContent = "since the last motion"; }
+    else { $("vPres").textContent = "Nobody"; $("nPres").textContent = "for " + ago(sinceM); }
+  }
+  const today = since(0).filter((r) => r.occupancy != null);
+  if (today.length) {
+    const w = today.reduce((a, r) => a + (r.n || 1), 0);
+    const occ = today.reduce((a, r) => a + r.occupancy * (r.n || 1), 0) / w;
+    $("nPres2").textContent = `room occupied ${fmt0(occ * 100)} % of the time today`;
+  } else $("nPres2").textContent = "";
+
+  // Pressure
+  $("vPress").innerHTML = L.press_sl == null ? "–" : `${fmt0(L.press_sl)}<small>hPa</small>`;
+  const p3 = valueAgo("press_sl", 3);
+  if (L.press_sl != null && p3 != null) {
+    const d = L.press_sl - p3;
+    $("nPress").textContent = (d > 1 ? "↗ rising" : d < -1 ? "↘ falling" : "→ steady") + ` (${d >= 0 ? "+" : ""}${fmt1(d)} in 3 h)`;
+  } else $("nPress").textContent = "";
+  const off = latest ? outsideAt("pressure_msl", Date.parse(latest.ts)) : null;
+  $("nPress2").textContent = off != null && L.press_sl != null ? `official ${fmt0(off)} hPa (diff. ${L.press_sl - off >= 0 ? "+" : ""}${fmt1(L.press_sl - off)})` : "";
+
+  // Outside
+  if (oc) {
+    $("vOut").innerHTML = `${fmt1(oc.temperature_2m)}<small>°C</small>`;
+    $("nOut").textContent = `${fmt0(oc.relative_humidity_2m)} % · wind ${fmt0(oc.wind_speed_10m)} km/h`;
+  } else { $("vOut").textContent = "–"; $("nOut").textContent = "no weather data"; }
+  const aq = outsideAQ && outsideAQ.current ? outsideAQ.current : null;
+  const aqs = aq ? aqiState(aq.european_aqi) : null;
+  $("nOut2").innerHTML = aqs ? `outdoor air ${tag(aqs)} <span class="muted">PM2.5 ${fmt0(aq.pm2_5)} µg/m³</span>` : "";
+
+  // Station
+  if (latest) {
+    const up = (latest.uptime_s || 0) + ageSec();
+    $("vSta").textContent = ago(up);
+    const r24 = reboots.filter((r) => Date.now() - Date.parse(r.boot_at) < 86400e3);
+    $("nSta").textContent = `since the last boot · ${r24.length} reboot${r24.length !== 1 ? "s" : ""} in 24 h`;
+    $("nSta2").textContent = `firmware ${latest.fw || "?"}` + (latest.rssi ? ` · WiFi ${latest.rssi} dBm` : "") + (latest.reset_reason ? ` · last boot: ${reasonText(latest.reset_reason)}` : "");
+  } else { $("vSta").textContent = "–"; $("nSta").textContent = ""; $("nSta2").textContent = ""; }
+}
+
+// ------------------------------------------------------------------ Charts
+const charts = {};
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function makeTicks(min, max, hours, width) {
+  const out = [], d = new Date(min), narrow = width < 480;
+  if (hours <= 24) {
+    const stepH = hours <= 6 ? (narrow ? 2 : 1) : (narrow ? 6 : 3);
+    d.setMinutes(0, 0, 0);
+    while (d.getTime() < min || d.getHours() % stepH) d.setHours(d.getHours() + 1);
+    for (; d.getTime() <= max; d.setHours(d.getHours() + stepH)) out.push(d.getTime());
+  } else {
+    const stepD = hours <= 168 ? (narrow ? 2 : 1) : (narrow ? 7 : 5);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + 1);
+    for (; d.getTime() <= max; d.setDate(d.getDate() + stepD)) out.push(d.getTime());
+  }
+  return out.map((value) => ({ value }));
+}
+const fTick = (h) => h <= 24
+  ? new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
+  : new Intl.DateTimeFormat("en-GB", h <= 168 ? { weekday: "short", day: "numeric" } : { day: "numeric", month: "short" });
+const fFull = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const fShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+// gaps in the data: break the line instead of joining two distant points
+function points(key, bucketMs, scale) {
+  const out = [];
+  let prev = null;
+  for (const r of series) {
+    const x = Date.parse(r.t);
+    if (prev != null && x - prev > 2.5 * bucketMs) out.push({ x: prev + bucketMs, y: null });
+    const v = r[key];
+    out.push({ x: x + bucketMs / 2, y: v == null ? null : (scale ? v * scale : v) });
+    prev = x;
+  }
+  return out;
+}
+function outsidePoints(field, min) {
+  if (!outside || !outside.hourly) return [];
+  const T = outside.hourly.time, V = outside.hourly[field], out = [];
+  for (let i = 0; i < T.length; i++) {
+    const x = T[i] * 1000;
+    if (x >= min - 3600e3 && x <= Date.now() + 1800e3 && V[i] != null) out.push({ x, y: V[i] });
+  }
+  return out;
+}
+
+const crosshair = {
+  id: "crosshair",
+  afterDatasetsDraw(c) {
+    const a = c.tooltip && c.tooltip.getActiveElements();
+    if (!a || !a.length) return;
+    const x = a[0].element.x, { top, bottom } = c.chartArea, ctx = c.ctx;
+    ctx.save(); ctx.strokeStyle = css("--axis"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+  }
+};
+const thresholds = {
+  id: "thresholds",
+  beforeDatasetsDraw(c, args, opts) {
+    const { left, right, top, bottom } = c.chartArea, ctx = c.ctx;
+    ctx.save();
+    if (opts && opts.bands) {  // open-window bands
+      ctx.fillStyle = css("--band");
+      for (const b of opts.bands) {
+        const x0 = Math.max(left, c.scales.x.getPixelForValue(b.from)), x1 = Math.min(right, c.scales.x.getPixelForValue(b.to));
+        if (x1 > left && x0 < right) ctx.fillRect(x0, top, Math.max(2, x1 - x0), bottom - top);
+      }
+    }
+    if (opts && opts.lines) {
+      const y = c.scales.y;
+      for (const L of opts.lines) {
+        const py = y.getPixelForValue(L.v);
+        if (py < top || py > bottom) continue;
+        ctx.strokeStyle = L.color; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(right, py); ctx.stroke();
+        ctx.setLineDash([]); ctx.fillStyle = css("--text-secondary"); ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "right"; ctx.fillText(L.label, right - 4, py - 4);
+      }
+    }
+    ctx.restore();
+  }
+};
+
+function baseOptions(R, unit, decimals, extra) {
+  const now = Date.now(), min = now - R.h * 3600000, f = fTick(R.h);
+  const nf = new Intl.NumberFormat("en-GB", { maximumFractionDigits: decimals });
+  return Object.assign({
+    responsive: true, maintainAspectRatio: false, animation: false, normalized: true,
+    interaction: { mode: "index", intersect: false, axis: "x" },
+    layout: { padding: { right: 4 } },
+    scales: {
+      x: {
+        type: "linear", min, max: now, grid: { color: css("--grid"), drawTicks: false }, border: { color: css("--axis") },
+        afterBuildTicks: (ax) => { ax.ticks = makeTicks(min, now, R.h, ax.width || 600); },
+        ticks: { color: css("--text-muted"), font: { size: 11 }, padding: 6, maxRotation: 0, autoSkip: true, callback: (v) => f.format(new Date(v)) }
+      },
+      y: {
+        grid: { color: css("--grid"), drawTicks: false }, border: { display: false },
+        ticks: { color: css("--text-muted"), font: { size: 11 }, padding: 6, maxTicksLimit: 5, callback: (v) => nf.format(v) }
+      }
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: css("--surface-1"), titleColor: css("--text-primary"), bodyColor: css("--text-secondary"),
+        borderColor: css("--border"), borderWidth: 1, padding: 10, boxPadding: 4, usePointStyle: true,
+        callbacks: {
+          title: (items) => items.length ? fFull.format(new Date(items[0].parsed.x)) : "",
+          label: (it) => `${it.dataset.label}: ${it.parsed.y == null ? "–" : nf.format(it.parsed.y)}${unit}`
+        }
+      }
+    }
+  }, extra || {});
+}
+function withLegend(o) {
+  o.plugins.legend = { display: true, position: "top", align: "end",
+    labels: { color: css("--text-secondary"), boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: "circle", font: { size: 11 } } };
+  return o;
+}
+
+function lineDs(label, data, color, dashed) {
+  return { label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4,
+    pointHoverBorderWidth: 2, pointHoverBorderColor: css("--surface-1"), tension: 0.25, spanGaps: dashed ? true : false,
+    borderDash: dashed ? [4, 3] : [] };
+}
+
+function upsert(id, type, datasets, options) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), { type, data: { datasets }, options, plugins: [crosshair, thresholds] });
+}
+
+function minSpan(opts, keyOrValues, span) {
+  const v = Array.isArray(keyOrValues) ? keyOrValues : series.map((r) => r[keyOrValues]).filter((x) => x != null);
+  if (!v.length) return opts;
+  const lo = Math.min(...v), hi = Math.max(...v);
+  if (hi - lo < span) { const c = (hi + lo) / 2; opts.scales.y.suggestedMin = c - span / 2; opts.scales.y.suggestedMax = c + span / 2; }
+  return opts;
+}
+
+function renderCharts() {
+  const R = RANGES[range], bms = R.b * 60000, s1 = css("--series-1"), s2 = css("--series-2");
+  const min = Date.now() - R.h * 3600e3;
+  const bands = windows.map((w) => ({ from: Date.parse(w.t_start), to: Date.parse(w.t_end) }));
+
+  const air = baseOptions(R, "", 0);
+  air.plugins.thresholds = { bands, lines: [
+    { v: SEUIL_MOYEN, color: css("--warning"), label: "fair" },
+    { v: SEUIL_AERER, color: css("--critical"), label: "ventilate" } ] };
+  air.plugins.tooltip.callbacks.afterLabel = (it) => it.parsed.y == null ? "" : `estimated CO₂ ≈ ${nf0.format(eco2(it.parsed.y))} ppm`;
+  air.scales.y.suggestedMin = 80; air.scales.y.suggestedMax = 200;
+  upsert("cAir", "line", [lineDs("Index", points("air_idx", bms), s1)], air);
+
+  const tOut = outsidePoints("temperature_2m", min);
+  const temp = withLegend(minSpan(baseOptions(R, " °C", 1), series.map((r) => r.temp).filter((x) => x != null).concat(tOut.map((p) => p.y)), 2));
+  temp.plugins.thresholds = { bands };
+  upsert("cTemp", "line", [lineDs("Indoor", points("temp", bms), s1), lineDs("Outdoor", tOut, s2, true)], temp);
+
+  const hOut = outsidePoints("relative_humidity_2m", min);
+  const hum = withLegend(minSpan(baseOptions(R, " %", 0), "hum", 8));
+  hum.plugins.thresholds = { bands, lines: [{ v: 30, color: css("--warning"), label: "dry" }, { v: 70, color: css("--warning"), label: "humid" }] };
+  hum.scales.y.suggestedMax = 100;
+  upsert("cHum", "line", [lineDs("Indoor", points("hum", bms), s1), lineDs("Outdoor", hOut, s2, true)], hum);
+
+  const son = withLegend(baseOptions(R, "", 0));
+  son.scales.y.beginAtZero = true;
+  upsert("cSon", "line", [lineDs("Mean level", points("sound_avg", bms), s1), lineDs("Noise floor", points("sound_floor", bms), s2, true)], son);
+
+  const occ = baseOptions(R, " %", 0);
+  occ.scales.y.beginAtZero = true; occ.scales.y.max = 100;
+  upsert("cOcc", "bar", [{ label: "Occupancy", data: points("occupancy", bms, 100).filter((p) => p.y != null),
+    backgroundColor: s1, borderRadius: 3, borderSkipped: "start", barPercentage: 0.85, categoryPercentage: 1, maxBarThickness: 18 }], occ);
+
+  const pOut = outsidePoints("pressure_msl", min);
+  const press = withLegend(minSpan(baseOptions(R, " hPa", 1), series.map((r) => r.press_sl).filter((x) => x != null).concat(pOut.map((p) => p.y)), 6));
+  upsert("cPress", "line", [lineDs("Station", points("press_sl", bms), s1), lineDs("Official", pOut, s2, true)], press);
+}
+
+// ------------------------------------------------------------------ Panels
+function renderPanels() {
+  // window openings
+  const wrows = windows.slice().reverse();
+  $("tblWin").innerHTML = wrows.length
+    ? "<thead><tr><th>Start</th><th>Duration</th><th>Temp. drop</th></tr></thead><tbody>" +
+      wrows.map((w) => `<tr><td>${fShort.format(new Date(w.t_start))}</td><td>${ago((Date.parse(w.t_end) - Date.parse(w.t_start)) / 1000)}</td><td>−${fmt1(w.temp_drop)} °C</td></tr>`).join("") + "</tbody>"
+    : `<tbody><tr><td class="muted">No window opening detected.</td></tr></tbody>`;
+
+  // reboots
+  const r24 = reboots.filter((r) => Date.now() - Date.parse(r.boot_at) < 86400e3).length;
+  const counts = {};
+  for (const r of reboots) { const k = reasonText(r.reason); counts[k] = (counts[k] || 0) + 1; }
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}: ${n}`).join(" · ");
+  $("rebootSummary").textContent = reboots.length ? `${reboots.length} in 7 days, ${r24} in the last 24 h. ${top}` : "No reboot in 7 days.";
+  $("tblReb").innerHTML = reboots.length
+    ? "<thead><tr><th>Boot</th><th class='l'>Cause</th><th>Uptime before</th></tr></thead><tbody>" +
+      reboots.slice(0, 80).map((r) => `<tr title="firmware ${esc(r.fw || "?")}"><td>${fShort.format(new Date(r.boot_at))}</td><td class="l">${esc(reasonText(r.reason))}</td><td>${r.uptime_before != null ? ago(r.uptime_before) : "–"}</td></tr>`).join("") + "</tbody>"
+    : "";
+
+  // settings
+  const c = stCfg || {};
+  const NS = { off: "off", dim: "very dim", on: "normal" };
+  const rows = [
+    ["Temperature offset", c.temp_offset != null ? `${c.temp_offset >= 0 ? "+" : ""}${fmt1(c.temp_offset)} °C` : null],
+    ["Enclosure self-heating", c.heat_gain != null ? `${fmt1(c.heat_gain)} °C, τ ${fmt0(c.heat_tau)} min` : null],
+    ["Altitude", c.altitude != null ? `${c.altitude} m` : null],
+    ["Night", c.night_start != null ? `${c.night_start}:00 → ${c.night_end}:00` : null],
+    ["Screen at night", c.night_screen ? NS[c.night_screen] : null],
+    ["Alert LED at night", c.night_led ? (c.night_led === "on" ? "on" : "off") : null],
+    ["Position (weather)", c.lat != null ? "set (not shown)" : null],
+    ["Last modified", c.updated_at ? fFull.format(new Date(c.updated_at)) : null]
+  ];
+  $("tblCfg").innerHTML = stCfg
+    ? "<tbody>" + rows.map(([k, v]) => `<tr><td class="l">${k}</td><td>${v == null ? '<span class="muted">station default</span>' : esc(v)}</td></tr>`).join("") + "</tbody>"
+    : `<tbody><tr><td class="l muted">No remote settings yet (run <code>supabase/setup.sql</code>).</td></tr></tbody>`;
+}
+
+function renderTable() {
+  if (!$("tableBox").open) return;
+  const rows = series.slice().reverse();
+  let h = "<thead><tr><th>Period</th><th>Temp. °C</th><th>Hum. %</th><th>Air</th><th>est. CO₂</th><th>Noise</th><th>Floor</th><th>Occupancy</th><th>Pressure hPa</th></tr></thead><tbody>";
+  for (const r of rows) {
+    h += `<tr><td>${fFull.format(new Date(r.t))}</td><td>${fmt1(r.temp)}</td><td>${fmt0(r.hum)}</td><td>${fmt0(r.air_idx)}</td><td>${r.air_idx == null ? "–" : nf0.format(eco2(r.air_idx))}</td>` +
+      `<td>${fmt0(r.sound_avg)}</td><td>${fmt0(r.sound_floor)}</td><td>${r.occupancy == null ? "–" : fmt0(r.occupancy * 100) + " %"}</td><td>${fmt1(r.press_sl)}</td></tr>`;
+  }
+  $("tbl").innerHTML = h + "</tbody>";
+}
+
+function renderFooter() {
+  const parts = [];
+  if (latest) parts.push("Station " + esc(latest.station));
+  parts.push(DEMO ? "Outdoor weather: demo data"
+                  : 'Outdoor weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)');
+  parts.push("Estimated CO₂: a trend derived from the MQ135, not a measurement");
+  $("foot").innerHTML = parts.map((p) => `<span>${p}</span>`).join("");
+}
+
+// ------------------------------------------------------------------ Events
+for (const b of document.querySelectorAll(".seg button")) {
+  b.setAttribute("aria-pressed", b.dataset.r === range);
+  b.addEventListener("click", () => {
+    range = b.dataset.r; store.set("atmo-range", range);
+    for (const o of document.querySelectorAll(".seg button")) o.setAttribute("aria-pressed", o === b);
+    load();
+  });
+}
+$("stationSel").addEventListener("change", (e) => { station = e.target.value; store.set("atmo-station", station); load(); });
+$("tableBox").addEventListener("toggle", renderTable);
+if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderCharts);
+setInterval(load, 60000);
+setInterval(() => { renderStatus(); }, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+
+loadStations().then(load);
+</script>
+</body>
+</html>
